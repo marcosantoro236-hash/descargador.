@@ -1,0 +1,91 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Descargar video</title>
+<style>
+:root{--bg:#161616;--card:#222;--bd:#333;--fg:#f2f2f2;--mu:#999;--ac:#5cc4a4;--rd:#f0735f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding:12px;max-width:640px;margin-inline:auto}
+nav{display:flex;gap:8px;margin-bottom:12px}
+nav button{flex:1;padding:12px 8px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-size:1rem;cursor:pointer}
+nav button.on{background:var(--ac);border-color:var(--ac);color:#0b1f19;font-weight:600}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.8rem;color:var(--mu);margin:8px 0 4px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);font-size:1rem}
+.btn{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:var(--ac);color:#0b1f19;font-weight:600;font-size:1rem;cursor:pointer}
+.btn.sec{background:var(--bg);color:var(--fg);border:1px solid var(--bd);margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.grid .box{margin:0}.grid small{color:var(--mu)}.grid b{display:block;font-size:1.3rem;margin-top:6px}
+h2{font-size:1rem;margin:16px 0 8px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border:0}.row span:last-child{color:var(--ac);white-space:nowrap}
+#s{margin-top:10px;font-size:.9rem;color:var(--mu)}#t{margin-top:12px;font-weight:600}
+.hide{display:none}
+</style></head><body>
+<nav><button class="on" data-t="d">Descargar</button><button data-t="h">Historial</button></nav>
+
+<section id="d">
+ <div class="box">
+  <label>Enlace del video</label>
+  <input id="u" placeholder="Pega el enlace aquí" autocomplete="off">
+  <button class="btn sec" id="a">Analizar</button>
+  <div id="t"></div>
+ </div>
+ <div class="box">
+  <label>Calidad</label>
+  <select id="q"><option value="best">Mejor disponible</option><option value="1080">1080p (Full HD)</option>
+  <option value="720">720p</option><option value="480">480p</option><option value="audio">Solo audio (MP3)</option></select>
+  <button class="btn" id="g">Descargar</button><div id="s"></div>
+ </div>
+</section>
+
+<section id="h" class="hide">
+ <div class="grid">
+  <div class="box"><small>Descargas</small><b id="n">0</b></div>
+  <div class="box"><small>Calidad más usada</small><b id="fq">—</b></div>
+ </div>
+ <h2>Últimas descargas</h2>
+ <div class="box" id="list"></div>
+ <button class="btn sec" id="clr">Borrar historial</button>
+</section>
+
+<script>
+const $=i=>document.getElementById(i);
+let title='';
+const load=()=>{try{return JSON.parse(localStorage.getItem('hist')||'[]')}catch(e){return[]}};
+const save=v=>{try{localStorage.setItem('hist',JSON.stringify(v))}catch(e){}};
+const qn=q=>q==='best'?'Mejor':q==='audio'?'MP3':q+'p';
+function render(){
+  const h=load();$('n').textContent=h.length;
+  const c={};h.forEach(x=>c[x.q]=(c[x.q]||0)+1);
+  const top=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
+  $('fq').textContent=top?qn(top):'—';
+  $('list').innerHTML=h.length?h.slice().reverse().slice(0,30).map(x=>
+    `<div class="row"><span></span><span>${qn(x.q)}</span></div>`).join(''):'<small style="color:var(--mu)">Sin descargas todavía.</small>';
+  [...$('list').querySelectorAll('.row')].forEach((r,i)=>r.firstChild.textContent=h.slice().reverse()[i].t||'Video');
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  $('d').classList.toggle('hide',b.dataset.t!=='d');$('h').classList.toggle('hide',b.dataset.t!=='h');
+  if(b.dataset.t==='h')render();
+});
+$('a').onclick=async()=>{
+  $('s').textContent='Analizando…';
+  try{
+    const r=await fetch('/api/info?url='+encodeURIComponent($('u').value.trim()));
+    const j=await r.json();if(!r.ok)throw new Error(j.error);
+    title=j.title;$('t').textContent=j.title;
+    $('q').innerHTML='<option value="best">Mejor disponible</option>'+
+      j.heights.map(h=>`<option value="${h}">${h}p${h==1080?' (Full HD)':''}</option>`).join('')+
+      '<option value="audio">Solo audio (MP3)</option>';
+    if(j.heights.includes(1080))$('q').value='1080';
+    $('s').textContent='Listo. Elige la calidad y descarga.';
+  }catch(e){$('s').textContent='Error: '+e.message}
+};
+$('g').onclick=()=>{
+  const u=$('u').value.trim();if(!u)return;
+  const h=load();h.push({t:title||u,q:$('q').value});save(h);
+  $('s').textContent='Preparando descarga… puede tardar un momento.';
+  window.location='/api/download?url='+encodeURIComponent(u)+'&q='+$('q').value;
+};
+$('clr').onclick=()=>{save([]);render()};
+render();
+</script></body></html>
